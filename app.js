@@ -1093,30 +1093,32 @@
       ${rows}</section>`;
   }
   // Tabla de parciales: estimado y cuánto falta, según lo que haya cargado.
-  const avgOf = (p1, p2) => (p1 == null && p2 == null ? null : p1 == null ? p2 : p2 == null ? p1 : (p1 + p2) / 2);
-  function needWord(p1, t) {
-    const n = 2 * t - p1;
+  function needWord(c, t) {
+    const n = L.needed(c, t);
     if (n <= 0) return { txt: 'ya llegás', cls: 'ok' };
     if (n > 10) return { txt: 'no alcanza', cls: 'bad' };
     return { txt: L.fmt(n, 1), cls: '' };
   }
-  function resultPill(p1, p2) {
-    const a = (p1 + p2) / 2;
+  function resultPill(c) {
+    const a = L.estimate(c);
+    const verb = L.quizWeight(c) ? 'te da' : 'promediás';
     const best = [8, 6, 4].find((t) => a >= t);
-    return best ? `<span class="pill ok">✓ promediás ${L.fmt(a)}: llegás a ${best}</span>` : `<span class="pill bad">promediás ${L.fmt(a)}: te falta ${L.fmt(4 - a)} para 4</span>`;
+    return best ? `<span class="pill ok">✓ ${verb} ${L.fmt(a)}: llegás a ${best}</span>` : `<span class="pill bad">${verb} ${L.fmt(a)}: te falta ${L.fmt(4 - a)} para 4</span>`;
   }
-  function gradeTail(p1, p2) {
-    const est = `<td class="n" data-tail>${L.fmt(avgOf(p1, p2))}</td>`;
-    if (p1 != null && p2 == null) return est + [4, 6, 8].map((t) => { const w = needWord(p1, t); return `<td class="n hide-sm" data-tail>${w.cls ? `<span class="pill ${w.cls}">${w.txt}</span>` : w.txt}</td>`; }).join('');
-    if (p1 != null && p2 != null) return `${est}<td colspan="3" class="hide-sm result-cell" data-tail>${resultPill(p1, p2)}</td>`;
+  function gradeTail(c) {
+    const { p1, p2 } = c;
+    const est = `<td class="n hide-sm" data-tail>${L.fmt(L.estimate(c))}</td>`;
+    if (p1 != null && p2 == null) return est + [4, 6, 8].map((t) => { const w = needWord(c, t); return `<td class="n hide-sm" data-tail>${w.cls ? `<span class="pill ${w.cls}">${w.txt}</span>` : w.txt}</td>`; }).join('');
+    if (p1 != null && p2 != null) return `${est}<td colspan="3" class="hide-sm result-cell" data-tail>${resultPill(c)}</td>`;
     return `${est}<td colspan="3" class="hide-sm sub result-cell" data-tail>Cargá el parcial 1</td>`;
   }
-  function gradeNeedRow(p1, p2) {
+  function gradeNeedRow(c) {
+    const { p1, p2 } = c;
     let inner;
-    if (p1 != null && p2 == null) inner = `En el parcial 2 necesitás ${[4, 6, 8].map((t) => { const w = needWord(p1, t); return `<span>para ${t}: <b>${w.txt}</b></span>`; }).join('')}`;
-    else if (p1 != null && p2 != null) inner = resultPill(p1, p2);
+    if (p1 != null && p2 == null) inner = `En el parcial 2 necesitás ${[4, 6, 8].map((t) => { const w = needWord(c, t); return `<span>para ${t}: <b>${w.txt}</b></span>`; }).join('')}`;
+    else if (p1 != null && p2 != null) inner = resultPill(c);
     else inner = 'Cargá el parcial 1 para ver cuánto necesitás en el 2.';
-    return `<tr class="need-row" data-tail-row><td colspan="4">${inner}</td></tr>`;
+    return `<tr class="need-row" data-tail-row><td colspan="6">${inner}</td></tr>`;
   }
   // Horario de una clase: se guarda mientras lo elegís (en el iPhone, si cerrás el cuadro antes, el "change" no llega).
   document.addEventListener('input', (e) => {
@@ -1145,22 +1147,25 @@
     const row = e.target.closest && e.target.closest('tr[data-row]');
     if (!row || e.target.dataset.change !== 'grade') return;
     const val = (f) => L.parseGrade(row.querySelector(`[data-f="${f}"]`).value);
-    const a = val('p1'); const b = val('p2');
-    if (!a.ok || !b.ok) return;
+    const g = ['p1', 'p2', 'q1', 'q2'].map(val);
+    if (g.some((x) => !x.ok)) return;
+    const c = { p1: g[0].value, p2: g[1].value, q1: g[2].value, q2: g[3].value, qw: Number(row.dataset.qw) || 0 };
     row.querySelectorAll('[data-tail]').forEach((x) => x.remove());
-    row.insertAdjacentHTML('beforeend', gradeTail(a.value, b.value));
+    row.insertAdjacentHTML('beforeend', gradeTail(c));
     const next = row.nextElementSibling;
-    if (next && next.hasAttribute('data-tail-row')) next.outerHTML = gradeNeedRow(a.value, b.value);
+    if (next && next.hasAttribute('data-tail-row')) next.outerHTML = gradeNeedRow(c);
   });
   function viewNotas() {
     const cs = L.careerStats(S);
     const current = S.courses.filter(L.isCurrent);
-    const curRows = current.map((c) => `<tr data-row="${h(c.id)}">
+    const curRows = current.map((c) => `<tr data-row="${h(c.id)}" data-qw="${Number(c.qw) || 0}">
       <td><button class="name-btn" data-act="course" data-id="${h(c.id)}">${h(label(c))}</button></td>
       <td class="n"><input class="grade-in" inputmode="decimal" aria-label="Parcial 1 de ${h(label(c))}" data-change="grade" data-id="${h(c.id)}" data-f="p1" value="${h(c.p1 == null ? '' : L.fmt(c.p1))}"></td>
+      <td class="n q-cell"><span class="q-pair"><input class="grade-in q-in" inputmode="decimal" aria-label="Parcialito 1 de ${h(label(c))}" placeholder="1º" data-change="grade" data-id="${h(c.id)}" data-f="q1" value="${h(c.q1 == null ? '' : L.fmt(c.q1))}"><input class="grade-in q-in" inputmode="decimal" aria-label="Parcialito 2 de ${h(label(c))}" placeholder="2º" data-change="grade" data-id="${h(c.id)}" data-f="q2" value="${h(c.q2 == null ? '' : L.fmt(c.q2))}"></span>${Number(c.qw) > 0 ? `<button class="qw-tag" data-act="course" data-id="${h(c.id)}" title="Cambiar cuánto valen">valen ${Number(c.qw)}%</button>` : ''}</td>
       <td class="n"><input class="grade-in" inputmode="decimal" aria-label="Parcial 2 de ${h(label(c))}" data-change="grade" data-id="${h(c.id)}" data-f="p2" value="${h(c.p2 == null ? '' : L.fmt(c.p2))}"></td>
-      ${gradeTail(c.p1, c.p2)}
-    </tr>${gradeNeedRow(c.p1, c.p2)}`).join('');
+      <td class="n"><input class="grade-in final-in" inputmode="decimal" aria-label="Nota final de ${h(label(c))}" data-change="grade" data-id="${h(c.id)}" data-f="final" value="${h(c.final == null ? '' : L.fmt(c.final))}"></td>
+      ${gradeTail(c)}
+    </tr>${gradeNeedRow(c)}`).join('');
 
     const finals = S.courses.filter((c) => c.final != null);
     const axis = '<div class="axis"><span></span><div><span>0</span><span>5</span><span>10</span></div><span></span></div>';
@@ -1178,8 +1183,8 @@
     <header class="head"><div><h1>Notas</h1></div>
       ${cs.avgAll !== null ? `<div class="figs"><div class="fig"><b>${L.fmt(cs.avgAll)}</b><span>con desaprobados</span></div><div class="fig"><b>${L.fmt(cs.avgApproved)}</b><span>solo aprobadas</span></div></div>` : ''}</header>
     <section class="card"><div class="card-head"><h2>Este cuatrimestre</h2></div>
-      <p class="sub" style="margin:-4px 0 8px">Cuánto necesitás en el parcial 2 para que el promedio de los dos te dé 4, 6 u 8. Tu materia puede tener otra regla.</p>
-      ${current.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Materia</th><th class="n">Parcial 1</th><th class="n">Parcial 2</th><th class="n">Estimado</th>${[4, 6, 8].map((t) => `<th class="n hide-sm">Para ${t}</th>`).join('')}</tr></thead><tbody>${curRows}</tbody></table></div><p class="err" id="grade-err" role="alert"></p>` : '<p class="sub">Marcá en Carrera qué materias estás cursando y aparecen acá.</p>'}</section>
+      <p class="sub" style="margin:-4px 0 8px">Parciales, parcialitos y la nota final cuando la tengas. Te calculamos cuánto necesitás en el parcial 2 para llegar a 4, 6 u 8. Los parcialitos entran en la cuenta solo si en la materia les ponés cuánto valen.</p>
+      ${current.length ? `<div class="table-wrap"><table class="t t-notas"><thead><tr><th>Materia</th><th class="n">Parcial 1</th><th class="n">Parcialitos</th><th class="n">Parcial 2</th><th class="n">Final</th><th class="n hide-sm">Estimado</th>${[4, 6, 8].map((t) => `<th class="n hide-sm">Para ${t}</th>`).join('')}</tr></thead><tbody>${curRows}</tbody></table></div><p class="err" id="grade-err" role="alert"></p>` : '<p class="sub">Marcá en Carrera qué materias estás cursando y aparecen acá.</p>'}</section>
     ${triesHtml}
     <div class="grid g-2 mt">
       <div class="stack">
@@ -2078,9 +2083,11 @@ ${names.length ? `- Usá exactamente estos nombres de materia: ${names.join('; '
     openModal(`<h2 id="modal-title">${h(c.name)}</h2><p class="sub">${h(termShort(c.year, c.sem))}${attempts.length > 1 ? ` · intento ${attempts.indexOf(c) + 1} de ${attempts.length}` : ''}</p>
       <div class="fields c2"><label class="field">Estado<select data-change="course" data-id="${h(id)}" data-f="status">${STATUS.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${statusLabel(s)}</option>`).join('')}</select></label>
       <label class="field">Nombre corto<input data-change="course" data-id="${h(id)}" data-f="short" value="${h(c.short)}" placeholder="Para las tarjetas"></label></div>
-      <div class="fields c3">${[['p1', 'Parcial 1'], ['p2', 'Parcial 2'], ['final', 'Final']].map(([f, l]) => `<label class="field">${l}<input inputmode="decimal" data-change="grade" data-id="${h(id)}" data-f="${f}" value="${h(c[f] == null ? '' : L.fmt(c[f]))}"></label>`).join('')}</div>
+      <div class="fields c3 grades-5">${[['p1', 'Parcial 1'], ['q1', 'Parcialito 1'], ['q2', 'Parcialito 2'], ['p2', 'Parcial 2'], ['final', 'Final']].map(([f, l]) => `<label class="field">${l}<input inputmode="decimal" data-change="grade" data-id="${h(id)}" data-f="${f}" value="${h(c[f] == null ? '' : L.fmt(c[f]))}"></label>`).join('')}</div>
       <p class="err" id="grade-err" role="alert"></p>
-      <p class="sub">Estimado: <span class="num" id="est-val">${L.fmt(L.estimate(c))}</span>, el promedio de los parciales.</p>
+      <label class="field qw-field">Los parcialitos valen<select data-change="qw" data-id="${h(id)}">${QW_OPTS.map(([v, t]) => `<option value="${v}"${(Number(c.qw) || 0) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <span class="sub">Depende de la materia: fijate en el programa o preguntale a la cátedra.</span></label>
+      <p class="sub">Estimado: <span class="num" id="est-val">${L.fmt(L.estimate(c))}</span>, <span id="est-how">${estHow(c)}</span>.</p>
       ${extra}
       <div class="fields">
       ${active ? `<label class="field" style="display:flex;align-items:center;gap:10px">Color de la materia<input type="color" style="width:42px;padding:2px;height:32px" data-change="mat-color" data-subj="${h(c.subj)}" value="${h(colorOf(c.subj))}"></label>` : ''}
@@ -2340,6 +2347,7 @@ ${names.length ? `- Usá exactamente estos nombres de materia: ${names.join('; '
       S.settings.classLen = +el.dataset.v; save(); refreshSchedule();
     },
     'app-icon'(el) { S.settings.appIcon = el.dataset.v; save(); applyAppIcon(); if (el.dataset.v === 'clasico') { document.querySelector('link[rel="apple-touch-icon"]').href = 'icons/apple-touch-icon.png'; document.querySelector('link[rel="manifest"]').href = 'manifest.webmanifest'; } settingsDialog(); toast('Ícono elegido. Volvé a agregar CursadOK a la pantalla de inicio para verlo.'); },
+    reload() { location.reload(); },
     'decor-pick'(el) {
       const t = today(); const dw = L.dow(t); const k = el.dataset.k;
       const map = { bday: { kind: 'bday' }, xmas: { kind: 'xmas' }, halloween: { kind: 'halloween' }, newyear: { kind: 'newyear', year: t.getMonth() === 0 ? t.getFullYear() : t.getFullYear() + 1 }, spring: { kind: 'spring' }, love: { kind: 'love' } };
@@ -2541,7 +2549,12 @@ ${names.length ? `- Usá exactamente estos nombres de materia: ${names.join('; '
     mutate(() => { c[el.dataset.f] = parsed.value; }, inWizard() ? null : parsed.scaled ? `${label(c)}: ${parsed.raw} sobre 100 quedó en ${L.fmt(parsed.value)}` : `${label(c)}: nota guardada`);
     const est = $('#est-val');
     if (est) est.textContent = L.fmt(L.estimate(c));
+    const how = $('#est-how');
+    if (how) how.textContent = estHow(c);
   }
+  // Cuánto pesan los parcialitos (en %), para elegir por materia.
+  const QW_OPTS = [[0, 'No cuentan para la nota'], [10, '10% de la nota'], [15, '15% de la nota'], [20, '20% de la nota'], [25, '25% de la nota'], [30, '30% de la nota'], [40, '40% de la nota'], [50, '50% de la nota']];
+  const estHow = (c) => (L.quizWeight(c) ? `parciales ${100 - c.qw}% y parcialitos ${c.qw}%` : Number(c.qw) > 0 ? 'el promedio de los parciales (los parcialitos suman cuando cargues alguno)' : 'el promedio de los parciales');
   function calChange(el) {
     const f = el.dataset.f; const err = $('#sem-err');
     const fail = (m) => { if (err) err.textContent = m; };
@@ -2583,6 +2596,12 @@ ${names.length ? `- Usá exactamente estos nombres de materia: ${names.join('; '
         let v = el.value;
         if (f === 'year') { v = parseInt(v, 10); if (!(v >= 1 && v <= 10)) { $('#grade-err').textContent = 'El año va de 1 a 10.'; return; } }
         mutate(() => { c[f] = v; if (L.isCurrent(c)) ensureColor(c.subj); }, 'Materia guardada');
+      }
+      if (kind === 'qw') {
+        const c = course(el.dataset.id);
+        mutate(() => { c.qw = Number(el.value) || 0; if (!c.qw) delete c.qw; }, Number(el.value) ? `${label(c)}: los parcialitos valen ${el.value}%` : `${label(c)}: los parcialitos no cuentan`);
+        const est = $('#est-val'); if (est) est.textContent = L.fmt(L.estimate(c));
+        const how = $('#est-how'); if (how) how.textContent = estHow(c);
       }
       if (kind === 'mat-color') { mutate(() => { S.matColors[el.dataset.subj] = el.value; }, 'Color guardado'); }
       if (kind === 'custom-accent') { S.settings.custom.accent = el.value; save(); render(); }
@@ -2919,7 +2938,11 @@ ${names.length ? `- Usá exactamente estos nombres de materia: ${names.join('; '
       if (Backend.linkError) ui.authNotice = 'Ese link venció o ya se usó. Pedí uno nuevo.';
       if (r.status === 200) enter(r.data); else render();
     } catch (e) {
-      $('#view').innerHTML = '<div class="auth"><div><h1>Sin conexión</h1><p class="auth-lead">No se pudo llegar al servidor. Revisá tu conexión y recargá la página.</p></div></div>';
+      // Sin internet, o el servidor de datos no responde (por ejemplo, Supabase pausado): se dice claro y se ofrece reintentar.
+      const offline = navigator.onLine === false;
+      $('#view').innerHTML = `<div class="auth"><div><h1>${offline ? 'Sin conexión' : 'No pudimos conectar'}</h1>
+        <p class="auth-lead">${offline ? 'Parece que no tenés internet. Cuando vuelva, tocá Reintentar.' : 'CursadOK está bien, pero ahora no podemos llegar a donde se guardan tus datos. Tus datos están a salvo: probá de nuevo en unos minutos.'}</p>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" data-act="reload">Reintentar</button></div></div></div>`;
     }
   })();
 })();

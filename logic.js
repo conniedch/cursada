@@ -88,7 +88,15 @@
   // ---------- Notas y carrera
   const isApproved = (c) => c.status.startsWith('aprobada');
   const isCurrent = (c) => c.status === 'cursando' || c.status === 'recursando';
-  const estimate = (c) => avg([c.p1, c.p2]);
+  // Cuánto pesan los parcialitos en la nota (c.qw, en %). Cada materia tiene su regla: por defecto no cuentan.
+  // Solo pesan si hay al menos un parcialito cargado; si no, la cuenta es el promedio de los parciales.
+  const quizAvg = (c) => avg([c.q1, c.q2]);
+  const quizWeight = (c) => { const w = Number(c.qw) || 0; return w > 0 && w < 100 && quizAvg(c) !== null ? w / 100 : 0; };
+  const estimate = (c) => {
+    const pa = avg([c.p1, c.p2]);
+    const w = quizWeight(c);
+    return pa === null || !w ? pa : (1 - w) * pa + w * quizAvg(c);
+  };
 
   // Una fila por materia del plan: si la recursaste, vale el último intento.
   function subjects(s) {
@@ -125,10 +133,11 @@
     return [...groups.values()].filter((g) => g.finals.length).map((g) => ({ ...g, avg: avg(g.finals) }));
   }
 
-  // Qué nota necesitás en el parcial 2 para que el promedio de parciales llegue a `target`.
+  // Qué nota necesitás en el parcial 2 para llegar a `target`, contando los parcialitos si la materia los hace pesar.
   function needed(c, target) {
-    if (c.p1 === null || c.p2 !== null) return null;
-    return 2 * target - c.p1;
+    if (c.p1 == null || c.p2 != null) return null;
+    const w = quizWeight(c);
+    return 2 * (target - w * (quizAvg(c) || 0)) / (1 - w) - c.p1;
   }
 
   // Del parcial 1 al 2, para decirlo en criollo.
@@ -404,5 +413,5 @@
     return { ok: true, value: n };
   }
 
-  root.CursadaLogic = { DIAS, MESES, parseDate, iso, addDays, daysBetween, dow, avg, fmt, pct, weekNumber, weekStart, cellDate, classWeeks, lastClassWeek, firstWeekOf, allCells, tally, materiaStats, streaks, absencesByDay, pendingPast, isApproved, isCurrent, estimate, subjects, careerStats, semesterAverages, needed, parseGrade, parseSchedule, timesIn, parseDateLoose, parseCalendar, parseFechas, parseAll, weeksFromDates, improvements, slug, parsePlan, parseWeekList, buildWeeks };
+  root.CursadaLogic = { DIAS, MESES, parseDate, iso, addDays, daysBetween, dow, avg, fmt, pct, weekNumber, weekStart, cellDate, classWeeks, lastClassWeek, firstWeekOf, allCells, tally, materiaStats, streaks, absencesByDay, pendingPast, isApproved, isCurrent, estimate, quizAvg, quizWeight, subjects, careerStats, semesterAverages, needed, parseGrade, parseSchedule, timesIn, parseDateLoose, parseCalendar, parseFechas, parseAll, weeksFromDates, improvements, slug, parsePlan, parseWeekList, buildWeeks };
 })(typeof window !== 'undefined' ? window : globalThis);

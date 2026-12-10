@@ -1,0 +1,28 @@
+# Despertador de Supabase: el plan gratis pausa el proyecto si pasa una semana sin actividad.
+# Cada 3 días le hace una consulta chiquita (solo lectura, sin tocar datos de nadie).
+# La clave que usa es la pública de la app (la misma que está en config.js), no una secreta.
+name: Mantener Supabase despierto
+on:
+  schedule:
+    - cron: '17 11 */3 * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar Supabase
+        env:
+          SUPABASE_URL: https://sxdzqwzlusxuqgnkthia.supabase.co
+          SUPABASE_KEY: sb_publishable_hH8kdS2gaehvuKMGJo9_2w_zJOd13ub
+        run: |
+          for path in "auth/v1/settings" "rest/v1/"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$SUPABASE_URL/$path" -H "apikey: $SUPABASE_KEY")
+            echo "$path -> $code"
+          done
+          # Consulta a la base misma (función ping, que solo devuelve 1): esto es lo que cuenta como actividad.
+          ping=$(curl -s -o /dev/null -w '%{http_code}' -m 30 -X POST "$SUPABASE_URL/rest/v1/rpc/ping" -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY" -H "Content-Type: application/json" -d '{}')
+          echo "rpc/ping -> $ping"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_KEY")
+          if [ "$code" != "200" ]; then echo "Supabase no respondió bien ($code): puede estar pausado. Reactivalo desde supabase.com."; exit 1; fi
