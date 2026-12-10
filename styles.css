@@ -1394,6 +1394,16 @@ body.is-auth .auth .card { box-shadow: 0 1px 0 var(--line), 0 18px 50px -18px co
 }
 .q-in::placeholder { color: var(--muted); opacity: .55; font-size: 12px; }
 .q-cell { white-space: nowrap; }
-.qw-tag { font-family: inherit; display: block; margin: 3px auto 0; border: 0; background: none; padding: 0; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; }
+.qw-tag { font-family: inherit; display: block; margin: 2px 0 0; text-align: left; border: 0; background: none; padding: 0; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; }
 .qw-field select { max-width: 260px; }
 .qw-field .sub { display: block; font-size: 12px; margin-top: 3px; }
+
+.q-in { width: 50px; }
+.t-notas .q-th { color: var(--muted); }
+@media (max-width: 760px) {
+  .t-notas .grade-in { width: 36px; padding: 5px 2px; font-size: 15px; text-align: center; }
+  .t-notas th { font-size: 10px; line-height: 1.1; }
+  .t-notas th, .t-notas td { padding-left: 2px; padding-right: 2px; }
+  .t-notas td:first-child { min-width: 70px; }
+  .t-notas td:first-child .name-btn { font-size: 13.5px; line-height: 1.2; hyphens: auto; overflow-wrap: normal; word-break: normal; }
+}
